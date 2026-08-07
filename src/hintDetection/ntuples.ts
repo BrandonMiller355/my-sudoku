@@ -3,6 +3,7 @@ import { indicesInRow, indicesInCol, indicesInBox, getCombinations, unionOfArray
 
 function detectNakedSubset(candidates: Candidates, size: number): HintResult {
   const locations: Array<{ type: "single-unit"; unitType: "row" | "col" | "box"; index: number }> = [];
+  let usefulCount = 0;
 
   function scanUnit(indices: number[], unitType: "row" | "col" | "box", unitIndex: number) {
     const emptyCells = getEmptyCellsInUnit(candidates, indices);
@@ -19,6 +20,13 @@ function detectNakedSubset(candidates: Candidates, size: number): HintResult {
         );
         if (supersetCombo.length === size && areArraysEqual(supersetCombo.sort((a, b) => a - b), combo.sort((a, b) => a - b))) {
           locations.push({ type: "single-unit", unitType, index: unitIndex });
+          // Useful only if the subset's digits can be removed from another
+          // cell of the same unit.
+          const comboSet = new Set(combo);
+          const eliminates = emptyCells.some(
+            (i) => !comboSet.has(i) && candidates[i].some((d) => union.has(d))
+          );
+          if (eliminates) usefulCount++;
         }
       }
     }
@@ -37,6 +45,7 @@ function detectNakedSubset(candidates: Candidates, size: number): HintResult {
   return {
     present: locations.length > 0,
     count: locations.length,
+    usefulCount,
     locations,
   };
 }
@@ -55,6 +64,7 @@ export function detectNakedQuad(candidates: Candidates): HintResult {
 
 function detectHiddenSubset(candidates: Candidates, size: number): HintResult {
   const locations: Array<{ type: "single-unit"; unitType: "row" | "col" | "box"; index: number }> = [];
+  let usefulCount = 0;
 
   function scanUnit(indices: number[], unitType: "row" | "col" | "box", unitIndex: number) {
     const emptyCells = getEmptyCellsInUnit(candidates, indices);
@@ -83,6 +93,12 @@ function detectHiddenSubset(candidates: Candidates, size: number): HintResult {
         }
         if (isValid) {
           locations.push({ type: "single-unit", unitType, index: unitIndex });
+          // Useful only if one of the hidden cells still carries a candidate
+          // outside the hidden set that can be removed.
+          const eliminates = cellArray.some((i) =>
+            candidates[i].some((d) => !digitCombo.includes(d))
+          );
+          if (eliminates) usefulCount++;
         }
       }
     }
@@ -101,6 +117,7 @@ function detectHiddenSubset(candidates: Candidates, size: number): HintResult {
   return {
     present: locations.length > 0,
     count: locations.length,
+    usefulCount,
     locations,
   };
 }

@@ -7,6 +7,7 @@ function detectBasicFish(
   size: number
 ): HintResult {
   const locations: HintLocation[] = [];
+  let usefulCount = 0;
 
   function getBaseLines(baseUnit: "row" | "col"): number[] {
     return Array.from({ length: 9 }, (_, i) => i);
@@ -67,6 +68,21 @@ function detectBasicFish(
           coverLines: coverLinesArray,
           baseUnitType: baseUnit,
         });
+
+        // Useful only if the digit appears in a cover line at a position that
+        // is NOT on one of the base lines — those are the cells the fish
+        // eliminates. `k` walks the base-unit direction (rows for a
+        // row-based fish, columns for a column-based one).
+        const baseSet = new Set(baseIndices);
+        const eliminates = coverLinesArray.some((cover) => {
+          for (let k = 0; k < 9; k++) {
+            if (baseSet.has(k)) continue;
+            const idx = baseUnit === "row" ? k * 9 + cover : cover * 9 + k;
+            if (candidates[idx].includes(digit)) return true;
+          }
+          return false;
+        });
+        if (eliminates) usefulCount++;
       }
     }
   }
@@ -74,6 +90,7 @@ function detectBasicFish(
   return {
     present: locations.length > 0,
     count: locations.length,
+    usefulCount,
     locations,
   };
 }
@@ -85,6 +102,7 @@ export function detectXWing(candidates: Candidates): HintResult {
   return {
     present: rowFish.present || colFish.present,
     count: rowFish.count + colFish.count,
+    usefulCount: rowFish.usefulCount + colFish.usefulCount,
     locations: [...rowFish.locations, ...colFish.locations],
   };
 }
@@ -96,6 +114,7 @@ export function detectSwordfish(candidates: Candidates): HintResult {
   return {
     present: rowFish.present || colFish.present,
     count: rowFish.count + colFish.count,
+    usefulCount: rowFish.usefulCount + colFish.usefulCount,
     locations: [...rowFish.locations, ...colFish.locations],
   };
 }
@@ -107,6 +126,7 @@ export function detectJellyfish(candidates: Candidates): HintResult {
   return {
     present: rowFish.present || colFish.present,
     count: rowFish.count + colFish.count,
+    usefulCount: rowFish.usefulCount + colFish.usefulCount,
     locations: [...rowFish.locations, ...colFish.locations],
   };
 }

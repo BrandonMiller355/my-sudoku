@@ -139,9 +139,17 @@ export function detectSimpleColoring(candidates: Candidates, grid: CellState[]):
     }
   }
 
+  const uniqueLocations = locations.filter(
+    (loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx
+  );
+
   return {
-    present: locations.length > 0,
-    count: locations.length,
-    locations: locations.filter((loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx),
+    present: uniqueLocations.length > 0,
+    count: uniqueLocations.length,
+    // Every chain recorded here was only pushed because it produces a real
+    // elimination (a cell seeing both colors, or a colour repeated in a unit),
+    // so all reported instances are useful.
+    usefulCount: uniqueLocations.length,
+    locations: uniqueLocations,
   };
 }

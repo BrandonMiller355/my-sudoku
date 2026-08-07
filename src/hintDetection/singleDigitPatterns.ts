@@ -1,10 +1,41 @@
 import type { Candidates, HintResult } from "./types";
-import { indicesInRow, indicesInCol, rowOf, colOf, boxOf } from "./utils";
+import { indicesInRow, indicesInCol, rowOf, colOf, boxOf, cellsSeeingAll } from "./utils";
 import { computeConjugatePairs } from "../utils";
 import type { CellState } from "../types";
 
+/**
+ * Collapse single-digit findings that share the same display location
+ * ({digit, boxIndex}), OR-ing usefulness, so count and usefulCount stay
+ * comparable (usefulCount <= count).
+ */
+function summarizeSingleDigitFindings(
+  findings: Array<{ digit: number; boxIndex: number; useful: boolean }>
+): HintResult {
+  const byKey = new Map<string, { digit: number; boxIndex: number; useful: boolean }>();
+  for (const finding of findings) {
+    const key = `${finding.digit}:${finding.boxIndex}`;
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.useful = existing.useful || finding.useful;
+    } else {
+      byKey.set(key, { ...finding });
+    }
+  }
+  const unique = Array.from(byKey.values());
+  return {
+    present: unique.length > 0,
+    count: unique.length,
+    usefulCount: unique.filter((f) => f.useful).length,
+    locations: unique.map((f) => ({
+      type: "single-digit",
+      digit: f.digit,
+      boxIndex: f.boxIndex,
+    })),
+  };
+}
+
 export function detectSkyscraper(candidates: Candidates): HintResult {
-  const locations: Array<{ type: "single-digit"; digit: number; boxIndex: number }> = [];
+  const findings: Array<{ digit: number; boxIndex: number; useful: boolean }> = [];
 
   for (const digit of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
     for (let row1 = 0; row1 < 9; row1++) {
@@ -24,10 +55,14 @@ export function detectSkyscraper(candidates: Candidates): HintResult {
               const otherCol1 = cols1[1 - i];
               const otherCol2 = cols2[1 - j];
               if (otherCol1 !== otherCol2) {
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells1[0]) });
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells1[1]) });
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells2[0]) });
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells2[1]) });
+                // The two "roof" cells are the ends not on the shared column;
+                // the skyscraper removes the digit from cells seeing both.
+                const roof1 = cells1[1 - i];
+                const roof2 = cells2[1 - j];
+                const useful = cellsSeeingAll(candidates, digit, [roof1, roof2]).length > 0;
+                for (const cell of [cells1[0], cells1[1], cells2[0], cells2[1]]) {
+                  findings.push({ digit, boxIndex: boxOf(cell), useful });
+                }
               }
             }
           }
@@ -52,10 +87,12 @@ export function detectSkyscraper(candidates: Candidates): HintResult {
               const otherRow1 = rows1[1 - i];
               const otherRow2 = rows2[1 - j];
               if (otherRow1 !== otherRow2) {
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells1[0]) });
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells1[1]) });
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells2[0]) });
-                locations.push({ type: "single-digit", digit, boxIndex: boxOf(cells2[1]) });
+                const roof1 = cells1[1 - i];
+                const roof2 = cells2[1 - j];
+                const useful = cellsSeeingAll(candidates, digit, [roof1, roof2]).length > 0;
+                for (const cell of [cells1[0], cells1[1], cells2[0], cells2[1]]) {
+                  findings.push({ digit, boxIndex: boxOf(cell), useful });
+                }
               }
             }
           }
@@ -64,15 +101,11 @@ export function detectSkyscraper(candidates: Candidates): HintResult {
     }
   }
 
-  return {
-    present: locations.length > 0,
-    count: locations.length,
-    locations: locations.filter((loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx),
-  };
+  return summarizeSingleDigitFindings(findings);
 }
 
 export function detect2StringKite(candidates: Candidates): HintResult {
-  const locations: Array<{ type: "single-digit"; digit: number; boxIndex: number }> = [];
+  const findings: Array<{ digit: number; boxIndex: number; useful: boolean }> = [];
 
   for (const digit of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
     for (let row = 0; row < 9; row++) {
@@ -86,7 +119,15 @@ export function detect2StringKite(candidates: Candidates): HintResult {
         for (const rowCell of cellsInRow) {
           for (const colCell of cellsInCol) {
             if (boxOf(rowCell) === boxOf(colCell)) {
-              locations.push({ type: "single-digit", digit, boxIndex: boxOf(rowCell) });
+              // Free ends of the two strings; the kite removes the digit from
+              // the cell that sees both of them.
+              const rowEnd = cellsInRow.find((c) => c !== rowCell);
+              const colEnd = cellsInCol.find((c) => c !== colCell);
+              let useful = false;
+              if (rowEnd !== undefined && colEnd !== undefined) {
+                useful = cellsSeeingAll(candidates, digit, [rowEnd, colEnd]).length > 0;
+              }
+              findings.push({ digit, boxIndex: boxOf(rowCell), useful });
             }
           }
         }
@@ -94,15 +135,11 @@ export function detect2StringKite(candidates: Candidates): HintResult {
     }
   }
 
-  return {
-    present: locations.length > 0,
-    count: locations.length,
-    locations: locations.filter((loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx),
-  };
+  return summarizeSingleDigitFindings(findings);
 }
 
 export function detectEmptyRectangle(candidates: Candidates, grid: CellState[]): HintResult {
-  const locations: Array<{ type: "single-digit"; digit: number; boxIndex: number }> = [];
+  const findings: Array<{ digit: number; boxIndex: number; useful: boolean }> = [];
 
   const conjugatePairs = computeConjugatePairs(grid);
 
@@ -122,6 +159,10 @@ export function detectEmptyRectangle(candidates: Candidates, grid: CellState[]):
       const rows = new Set(cellsWithDigit.map((i) => Math.floor(i / 9)));
       const cols = new Set(cellsWithDigit.map((i) => i % 9));
 
+      // Empty-rectangle elimination geometry is intricate and this detector
+      // uses a loose structural test, so we conservatively treat every
+      // detected instance as useful rather than risk labelling a real
+      // elimination as useless.
       if (rows.size === 1 && cols.size > 1 && rows.size * cols.size === cellsWithDigit.length) {
         const row = Array.from(rows)[0];
         for (const conjugatePair of conjugatePairs) {
@@ -129,7 +170,7 @@ export function detectEmptyRectangle(candidates: Candidates, grid: CellState[]):
           if (conjugatePair.unit.type !== "row") continue;
           if (conjugatePair.unit.index !== row) continue;
 
-          locations.push({ type: "single-digit", digit, boxIndex: box });
+          findings.push({ digit, boxIndex: box, useful: true });
           break;
         }
       }
@@ -141,16 +182,12 @@ export function detectEmptyRectangle(candidates: Candidates, grid: CellState[]):
           if (conjugatePair.unit.type !== "col") continue;
           if (conjugatePair.unit.index !== col) continue;
 
-          locations.push({ type: "single-digit", digit, boxIndex: box });
+          findings.push({ digit, boxIndex: box, useful: true });
           break;
         }
       }
     }
   }
 
-  return {
-    present: locations.length > 0,
-    count: locations.length,
-    locations: locations.filter((loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx),
-  };
+  return summarizeSingleDigitFindings(findings);
 }

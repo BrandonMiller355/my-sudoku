@@ -142,9 +142,23 @@ function TechniqueRow({
               )}
             </>
           )}
-          {progression === "count" && (
+          {progression === "count" && result && (
             <>
-              <span className="text-sm text-slate-600 dark:text-slate-300">{result?.count}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-slate-600 dark:text-slate-300">
+                  {result.count} found
+                </span>
+                <span
+                  title="Instances that actually eliminate a candidate or let you fill a cell right now"
+                  className={
+                    result.usefulCount > 0
+                      ? "rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
+                      : "rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300"
+                  }
+                >
+                  {result.usefulCount > 0 ? `${result.usefulCount} useful` : "none useful yet"}
+                </span>
+              </div>
               <button
                 onClick={onWhere}
                 className="rounded-lg border border-sky-500 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200 dark:hover:bg-sky-500/30"

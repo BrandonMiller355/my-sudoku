@@ -18,6 +18,12 @@ export type HintLocation =
 export interface HintResult {
   present: boolean;
   count: number;
+  /**
+   * How many of the detected instances actually do something on the current
+   * board — i.e. eliminate at least one candidate, or (for cell-filling
+   * techniques such as singles) place a digit. This is always <= count.
+   */
+  usefulCount: number;
   locations: HintLocation[];
 }
 
