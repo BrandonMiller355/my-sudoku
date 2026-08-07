@@ -1,11 +1,39 @@
 import type { Candidates, HintResult } from "./types";
-import { boxOf, isPeer, getCombinations } from "./utils";
+import { boxOf, isPeer, cellsSeeingAll } from "./utils";
 import { computeConjugatePairs } from "../utils";
 import type { CellState } from "../types";
+
+/**
+ * Collapse findings that share the same display location, OR-ing their
+ * usefulness, then report count/usefulCount over the collapsed set so the two
+ * numbers stay comparable (usefulCount <= count).
+ */
+function summarizeBoxSetFindings(
+  findings: Array<{ boxIndices: number[]; useful: boolean }>
+): HintResult {
+  const byKey = new Map<string, { boxIndices: number[]; useful: boolean }>();
+  for (const finding of findings) {
+    const key = JSON.stringify(finding.boxIndices);
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.useful = existing.useful || finding.useful;
+    } else {
+      byKey.set(key, { boxIndices: finding.boxIndices, useful: finding.useful });
+    }
+  }
+  const unique = Array.from(byKey.values());
+  return {
+    present: unique.length > 0,
+    count: unique.length,
+    usefulCount: unique.filter((f) => f.useful).length,
+    locations: unique.map((f) => ({ type: "box-set", boxIndices: f.boxIndices })),
+  };
+}
 
 export function detectXYWing(candidates: Candidates): HintResult {
   const seen = new Set<string>();
   const locations: Array<{ type: "wing-cells"; cells: Array<{ index: number; candidates: number[] }> }> = [];
+  let usefulCount = 0;
 
   const bivalueCells: number[] = [];
   for (let i = 0; i < 81; i++) {
@@ -45,6 +73,12 @@ export function detectXYWing(candidates: Candidates): HintResult {
             { index: wing2Idx, candidates: candidates[wing2Idx] },
           ],
         });
+
+        // Useful only if the shared digit z can be removed from a cell that
+        // sees both wings.
+        if (cellsSeeingAll(candidates, z1, [wing1Idx, wing2Idx]).length > 0) {
+          usefulCount++;
+        }
       }
     }
   }
@@ -52,12 +86,13 @@ export function detectXYWing(candidates: Candidates): HintResult {
   return {
     present: locations.length > 0,
     count: locations.length,
+    usefulCount,
     locations,
   };
 }
 
 export function detectXYZWing(candidates: Candidates): HintResult {
-  const locations: Array<{ type: "box-set"; boxIndices: number[] }> = [];
+  const findings: Array<{ boxIndices: number[]; useful: boolean }> = [];
 
   const trivalueCells: number[] = [];
   const bivalueCells: number[] = [];
@@ -86,20 +121,20 @@ export function detectXYZWing(candidates: Candidates): HintResult {
         if (!candidates[wing2Idx].includes(y) || !candidates[wing2Idx].includes(z)) continue;
 
         const boxes = [boxOf(pivotIdx), boxOf(wing1Idx), boxOf(wing2Idx)].sort((a, b) => a - b);
-        locations.push({ type: "box-set", boxIndices: boxes });
+        // Useful only if z can be removed from a cell that sees the pivot and
+        // both wings.
+        const useful =
+          cellsSeeingAll(candidates, z, [pivotIdx, wing1Idx, wing2Idx]).length > 0;
+        findings.push({ boxIndices: boxes, useful });
       }
     }
   }
 
-  return {
-    present: locations.length > 0,
-    count: locations.length,
-    locations: locations.filter((loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx),
-  };
+  return summarizeBoxSetFindings(findings);
 }
 
 export function detectWWing(candidates: Candidates, grid: CellState[]): HintResult {
-  const locations: Array<{ type: "box-set"; boxIndices: number[] }> = [];
+  const findings: Array<{ boxIndices: number[]; useful: boolean }> = [];
 
   const bivalueCells: number[] = [];
   for (let i = 0; i < 81; i++) {
@@ -139,22 +174,23 @@ export function detectWWing(candidates: Candidates, grid: CellState[]): HintResu
       for (const conjugatePair of conjugatePairs) {
         const [c1, c2] = conjugatePair.cells;
         const digit = conjugatePair.digit;
+        if (digit !== x && digit !== y) continue;
 
-        if ((digit === x || digit === y) && cell1Peers.has(c1) && cell2Peers.has(c2)) {
-          locations.push({ type: "box-set", boxIndices: [boxOf(cell1), boxOf(cell2)] });
-          break;
-        }
-        if ((digit === x || digit === y) && cell1Peers.has(c2) && cell2Peers.has(c1)) {
-          locations.push({ type: "box-set", boxIndices: [boxOf(cell1), boxOf(cell2)] });
-          break;
-        }
+        const linked =
+          (cell1Peers.has(c1) && cell2Peers.has(c2)) ||
+          (cell1Peers.has(c2) && cell2Peers.has(c1));
+        if (!linked) continue;
+
+        // The strong link is on `digit`; the W-Wing removes the OTHER shared
+        // digit from cells that see both bivalue cells.
+        const eliminatedDigit = digit === x ? y : x;
+        const useful =
+          cellsSeeingAll(candidates, eliminatedDigit, [cell1, cell2]).length > 0;
+        findings.push({ boxIndices: [boxOf(cell1), boxOf(cell2)], useful });
+        break;
       }
     }
   }
 
-  return {
-    present: locations.length > 0,
-    count: locations.length,
-    locations: locations.filter((loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx),
-  };
+  return summarizeBoxSetFindings(findings);
 }

@@ -129,3 +129,25 @@ export function getEmptyCellsInUnit(
 ): number[] {
   return indices.filter((i) => candidates[i].length > 0);
 }
+
+/**
+ * Cells (excluding `anchors`) that are peers of every anchor and still hold
+ * `digit` as a candidate. These are exactly the cells a pattern would remove
+ * `digit` from, so a non-empty result means the pattern is "useful".
+ */
+export function cellsSeeingAll(
+  candidates: Candidates,
+  digit: number,
+  anchors: number[]
+): number[] {
+  const anchorSet = new Set(anchors);
+  const out: number[] = [];
+  for (let i = 0; i < 81; i++) {
+    if (anchorSet.has(i)) continue;
+    if (!candidates[i].includes(digit)) continue;
+    if (anchors.every((a) => isPeer(i, a))) {
+      out.push(i);
+    }
+  }
+  return out;
+}

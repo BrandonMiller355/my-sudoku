@@ -14,6 +14,8 @@ export function detectNakedSingle(candidates: Candidates): HintResult {
   return {
     present: locations.length > 0,
     count: locations.length,
+    // Every naked single places a digit, so all instances are useful.
+    usefulCount: locations.length,
     locations,
   };
 }
@@ -43,6 +45,8 @@ export function detectHiddenSingle(candidates: Candidates): HintResult {
   return {
     present: locations.length > 0,
     count: locations.length,
+    // Every hidden single places a digit, so all instances are useful.
+    usefulCount: locations.length,
     locations,
   };
 }

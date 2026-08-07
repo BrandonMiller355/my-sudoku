@@ -3,7 +3,7 @@ import { boxOf, rowOf, colOf, getCombinations } from "./utils";
 import type { CellState } from "../types";
 
 export function detectUniqueRectangle(candidates: Candidates): HintResult {
-  const locations: Array<{ type: "box-set"; boxIndices: number[] }> = [];
+  const findings: Array<{ boxIndices: number[]; useful: boolean }> = [];
 
   const bivalueCells: number[] = [];
   for (let i = 0; i < 81; i++) {
@@ -43,15 +43,51 @@ export function detectUniqueRectangle(candidates: Candidates): HintResult {
 
     if (allMatch) {
       const boxesArr = Array.from(boxes).sort((a, b) => a - b);
-      locations.push({ type: "box-set", boxIndices: boxesArr });
+      // A Unique Rectangle only eliminates anything in the Type-1 shape:
+      // exactly three corners are the bare pair {a,b} and the fourth carries
+      // extra candidates, from which {a,b} can be removed.
+      const useful = isUsefulUniqueRectangle(candidates, corners);
+      findings.push({ boxIndices: boxesArr, useful });
     }
   }
 
+  const byKey = new Map<string, { boxIndices: number[]; useful: boolean }>();
+  for (const finding of findings) {
+    const key = JSON.stringify(finding.boxIndices);
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.useful = existing.useful || finding.useful;
+    } else {
+      byKey.set(key, { ...finding });
+    }
+  }
+  const unique = Array.from(byKey.values());
+
   return {
-    present: locations.length > 0,
-    count: locations.length,
-    locations: locations.filter((loc, idx, arr) => arr.findIndex((l) => JSON.stringify(l) === JSON.stringify(loc)) === idx),
+    present: unique.length > 0,
+    count: unique.length,
+    usefulCount: unique.filter((f) => f.useful).length,
+    locations: unique.map((f) => ({ type: "box-set", boxIndices: f.boxIndices })),
   };
+}
+
+function isUsefulUniqueRectangle(candidates: Candidates, corners: number[]): boolean {
+  // Find a bivalue corner to anchor the pair {a, b}.
+  const bivalueCorner = corners.find((i) => candidates[i].length === 2);
+  if (bivalueCorner === undefined) return false;
+  const [a, b] = candidates[bivalueCorner];
+
+  const bareCorners = corners.filter(
+    (i) => candidates[i].length === 2 && candidates[i].includes(a) && candidates[i].includes(b)
+  );
+  const extraCorners = corners.filter(
+    (i) => candidates[i].length > 2 && candidates[i].includes(a) && candidates[i].includes(b)
+  );
+
+  // Type 1: three bare corners + one extra corner. Removing {a, b} from the
+  // extra corner is the elimination, which is only useful if that corner
+  // actually still holds a or b (it does, by construction).
+  return bareCorners.length === 3 && extraCorners.length === 1;
 }
 
 export function detectBugPlusOne(candidates: Candidates, grid: CellState[]): HintResult {
@@ -65,12 +101,12 @@ export function detectBugPlusOne(candidates: Candidates, grid: CellState[]): Hin
       trivValueCellIdx = i;
       trivValueCellCount++;
     } else if (candidates[i].length !== 2 && candidates[i].length > 0) {
-      return { present: false, count: 0, locations: [] };
+      return { present: false, count: 0, usefulCount: 0, locations: [] };
     }
   }
 
   if (trivValueCellCount !== 1) {
-    return { present: false, count: 0, locations: [] };
+    return { present: false, count: 0, usefulCount: 0, locations: [] };
   }
 
   function checkUnitsHaveCorrectCount(unitIndices: number[], expectedCount: (digit: number) => number): boolean {
@@ -181,7 +217,7 @@ export function detectBugPlusOne(candidates: Candidates, grid: CellState[]): Hin
   }
 
   if (!isValidBug) {
-    return { present: false, count: 0, locations: [] };
+    return { present: false, count: 0, usefulCount: 0, locations: [] };
   }
 
   locations.push({ type: "single-unit", unitType: "box", index: box });
@@ -189,6 +225,8 @@ export function detectBugPlusOne(candidates: Candidates, grid: CellState[]): Hin
   return {
     present: true,
     count: 1,
+    // BUG+1 resolves to placing the "extra" digit, so it always fills a cell.
+    usefulCount: 1,
     locations,
   };
 }
