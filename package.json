@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "puzzles:generate": "node scripts/generatePuzzles.mjs",
+    "puzzles:verify": "node scripts/verifyPuzzles.mjs"
   },
   "keywords": [],
   "author": "",
